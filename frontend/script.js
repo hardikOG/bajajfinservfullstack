@@ -14,11 +14,11 @@
   const $loading      = document.getElementById('results-loading');
   const $content      = document.getElementById('results-content');
 
-  const $valRoot      = document.getElementById('val-root');
-  const $valDepth     = document.getElementById('val-depth');
-  const $valCycles    = document.getElementById('val-cycles');
+  const $valTotalTrees  = document.getElementById('val-total-trees');
+  const $valTotalCycles = document.getElementById('val-total-cycles');
+  const $valLargestRoot = document.getElementById('val-largest-root');
 
-  const $treeOutput   = document.getElementById('tree-output');
+  const $hierarchiesOutput = document.getElementById('hierarchies-output');
   const $duplicateList = document.getElementById('duplicate-list');
   const $invalidList  = document.getElementById('invalid-list');
   const $rawJson      = document.getElementById('raw-json');
@@ -161,23 +161,14 @@
   // ─── Render Results ───────────────────────────────────────────
 
   function renderResults(result) {
-    // Root
-    $valRoot.textContent = result.root !== null && result.root !== undefined ? result.root : '—';
+    // Summary
+    const summary = result.summary || {};
+    $valTotalTrees.textContent = summary.total_trees ?? 0;
+    $valTotalCycles.textContent = summary.total_cycles ?? 0;
+    $valLargestRoot.textContent = summary.largest_tree_root ?? '—';
 
-    // Depth (conditional — may not exist for cyclic graphs)
-    if (result.depth !== undefined) {
-      $valDepth.textContent = result.depth;
-    } else {
-      $valDepth.textContent = '—';
-    }
-
-    // Cycles (has_cycle is only present when true)
-    const hasCycle = result.has_cycle === true;
-    $valCycles.textContent = hasCycle ? 'Yes' : 'No';
-    $valCycles.className = 'card-value ' + (hasCycle ? 'cycle-yes' : 'cycle-no');
-
-    // Tree structure (nested object format)
-    $treeOutput.textContent = formatNestedTree(result.tree, result.root);
+    // Hierarchies
+    renderHierarchies(result.hierarchies || []);
 
     // Duplicate edges
     renderTagList($duplicateList, result.duplicate_edges, 'duplicate');
@@ -189,6 +180,42 @@
     $rawJson.textContent = JSON.stringify(result, null, 2);
 
     showResults();
+  }
+
+  function renderHierarchies(hierarchies) {
+    $hierarchiesOutput.innerHTML = '';
+    
+    if (hierarchies.length === 0) {
+      $hierarchiesOutput.innerHTML = '<p style="color: var(--text-muted); font-style: italic;">No valid hierarchies found.</p>';
+      return;
+    }
+
+    hierarchies.forEach(h => {
+      const isCycle = h.has_cycle === true;
+      const rootDisplay = h.root ?? '?';
+      
+      const card = document.createElement('div');
+      card.className = 'hierarchy-card';
+      
+      let metaHtml = '';
+      if (isCycle) {
+        metaHtml = `<span class="meta-badge meta-cycle">Cycle Detected</span>`;
+      } else {
+        metaHtml = `<span class="meta-badge meta-depth">Depth: ${h.depth}</span>`;
+      }
+
+      const treeAscii = formatNestedTree(h.tree);
+
+      card.innerHTML = `
+        <div class="hierarchy-header">
+          <div class="hierarchy-root">Root: ${rootDisplay}</div>
+          <div class="hierarchy-meta">${metaHtml}</div>
+        </div>
+        <div class="hierarchy-tree">${treeAscii}</div>
+      `;
+      
+      $hierarchiesOutput.appendChild(card);
+    });
   }
 
   // ─── Tag List Renderer ────────────────────────────────────────
@@ -213,17 +240,10 @@
   }
 
   // ─── Nested Tree Formatter ────────────────────────────────────
-  // Renders a nested object tree as an ASCII tree:
-  //   { "A": { "B": { "D": {} }, "C": {} } }
-  // becomes:
-  //   A
-  //   ├── B
-  //   │   └── D
-  //   └── C
 
-  function formatNestedTree(tree, root) {
+  function formatNestedTree(tree) {
     if (!tree || Object.keys(tree).length === 0) {
-      return '(empty tree)';
+      return '(empty)';
     }
 
     const lines = [];
@@ -235,7 +255,6 @@
         const isLast = i === keys.length - 1;
 
         if (isRoot && keys.length === 1) {
-          // Top-level root — no connector
           lines.push(key);
           const children = subtree[key];
           if (children && typeof children === 'object') {
@@ -260,7 +279,7 @@
     }
 
     render(tree, '', true);
-    return lines.join('\n') || '(empty tree)';
+    return lines.join('\n') || '(empty)';
   }
 
 })();

@@ -521,6 +521,113 @@ body {
   color: var(--text-muted);
 }
 
+.footer-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.footer-credits {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  background: rgba(108, 92, 231, 0.05);
+  border: 1px solid rgba(108, 92, 231, 0.15);
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  display: inline-block;
+  margin: 0 auto;
+}
+
+.heart {
+  color: var(--danger);
+  animation: pulse 1.5s infinite;
+  display: inline-block;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+.author-name {
+  color: var(--text-primary);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.author-id {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+.hierarchies-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+
+.hierarchy-card {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 1rem;
+}
+
+.hierarchy-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.hierarchy-root {
+  font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--accent-2);
+}
+
+.hierarchy-meta {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.meta-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.meta-depth {
+  background: rgba(116, 185, 255, 0.1);
+  color: var(--info);
+}
+
+.meta-cycle {
+  background: rgba(255, 107, 107, 0.1);
+  color: var(--danger);
+}
+
+.hierarchy-tree {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: pre;
+  color: var(--text-primary);
+  overflow-x: auto;
+}
+
 /* ─── Scrollbar Styling ───────────────────────────────────────── */
 
 ::-webkit-scrollbar {

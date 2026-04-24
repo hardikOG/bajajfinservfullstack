@@ -94,27 +94,27 @@
 
           <!-- Summary Cards -->
           <div class="summary-cards" id="summary-cards">
-            <div class="summary-card" id="card-root">
-              <div class="card-label">Root</div>
-              <div class="card-value" id="val-root">—</div>
+            <div class="summary-card" id="card-total-trees">
+              <div class="card-label">Total Trees</div>
+              <div class="card-value" id="val-total-trees">—</div>
             </div>
-            <div class="summary-card" id="card-depth">
-              <div class="card-label">Depth</div>
-              <div class="card-value" id="val-depth">—</div>
+            <div class="summary-card" id="card-total-cycles">
+              <div class="card-label">Total Cycles</div>
+              <div class="card-value" id="val-total-cycles">—</div>
             </div>
-            <div class="summary-card" id="card-cycles">
-              <div class="card-label">Cycles</div>
-              <div class="card-value" id="val-cycles">—</div>
+            <div class="summary-card" id="card-largest-root">
+              <div class="card-label">Largest Root</div>
+              <div class="card-value" id="val-largest-root">—</div>
             </div>
           </div>
 
-          <!-- Tree Structure -->
-          <div class="result-section" id="section-tree">
+          <!-- Hierarchies List -->
+          <div class="result-section" id="section-hierarchies">
             <h3 class="section-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              Tree Structure
+              Independent Hierarchies
             </h3>
-            <pre class="code-block" id="tree-output"></pre>
+            <div class="hierarchies-container" id="hierarchies-output"></div>
           </div>
 
           <!-- Duplicate Edges -->
@@ -145,7 +145,14 @@
     </main>
 
     <footer class="footer">
-      <p>SRM Full Stack Challenge &mdash; Graph/Tree Processor</p>
+      <div class="footer-content">
+        <p>SRM Full Stack Challenge &mdash; Graph/Tree Processor</p>
+        <p class="footer-credits">
+          Engineered with <span class="heart">♥</span> by 
+          <strong class="author-name">HARDIK GROVER</strong> 
+          <span class="author-id">(RA2311003011356)</span>
+        </p>
+      </div>
     </footer>
   </div>
 

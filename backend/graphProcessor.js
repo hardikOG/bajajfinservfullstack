@@ -1,41 +1,28 @@
 /**
  * Graph Processor Module
- * Parses directed edge relationships, builds a nested tree, and detects graph properties.
- *
- * Response schema rules:
- *   - root: string | null
- *   - tree: nested object { root: { child: { ... }, ... } }
- *   - depth: number (ONLY included when NO cycle detected)
- *   - has_cycle: true (ONLY included when cycle IS detected)
- *   - duplicate_edges: string[] (each duplicate listed once, sorted)
- *   - invalid_entries: any[] (preserved in input order)
+ * Parses directed edge relationships, builds independent trees, and detects graph properties
+ * STRICTLY according to the Spec Truths.
  */
 
 function processGraph(data) {
-  const result = {};
+  const result = {
+    hierarchies: [],
+    summary: {
+      total_trees: 0,
+      total_cycles: 0,
+      largest_tree_root: null
+    },
+    duplicate_edges: [],
+    invalid_entries: []
+  };
 
-  // ─── Guard: missing or non-array data ──────────────────────────────
-  if (!data || !Array.isArray(data)) {
-    result.root = null;
-    result.tree = {};
-    result.depth = 0;
-    result.duplicate_edges = [];
-    result.invalid_entries = [];
+  if (!data || !Array.isArray(data) || data.length === 0) {
     return result;
   }
 
-  if (data.length === 0) {
-    result.root = null;
-    result.tree = {};
-    result.depth = 0;
-    result.duplicate_edges = [];
-    result.invalid_entries = [];
-    return result;
-  }
-
-  // ─── Phase 1: Parse and Validate Each Entry ────────────────────────
-  const parsedEdges = [];
+  // 1. Parse and Validate
   const invalidEntries = [];
+  const parsedEdges = [];
 
   for (const entry of data) {
     if (typeof entry !== 'string') {
@@ -43,14 +30,16 @@ function processGraph(data) {
       continue;
     }
 
-    const arrowIdx = entry.indexOf('->');
+    const trimmed = entry.trim();
+    const arrowIdx = trimmed.indexOf('->');
+    
     if (arrowIdx === -1) {
       invalidEntries.push(entry);
       continue;
     }
 
-    const parent = entry.substring(0, arrowIdx).trim();
-    const child = entry.substring(arrowIdx + 2).trim();
+    const parent = trimmed.substring(0, arrowIdx).trim();
+    const child = trimmed.substring(arrowIdx + 2).trim();
 
     if (!parent || !child) {
       invalidEntries.push(entry);
@@ -60,21 +49,18 @@ function processGraph(data) {
     parsedEdges.push({
       parent,
       child,
-      normalized: `${parent}->${child}`
+      normalized: `${parent}->${child}`,
+      original: entry // Keep original to record accurate duplicates if needed, though usually normalized is fine
     });
   }
 
-  // If no valid edges, return early
+  result.invalid_entries = invalidEntries;
+
   if (parsedEdges.length === 0) {
-    result.root = null;
-    result.tree = {};
-    result.depth = 0;
-    result.duplicate_edges = [];
-    result.invalid_entries = invalidEntries;
     return result;
   }
 
-  // ─── Phase 2: Deduplicate Edges ────────────────────────────────────
+  // 2. Deduplicate
   const seenEdges = new Set();
   const duplicateSet = new Set();
   const uniqueEdges = [];
@@ -88,171 +74,184 @@ function processGraph(data) {
     }
   }
 
-  const duplicateEdges = [...duplicateSet].sort();
+  result.duplicate_edges = [...duplicateSet].sort();
 
-  // ─── Phase 3: Collect All Nodes & Detect Cycles ────────────────────
+  // 3. First-Parent Filter & Node Collection
   const allNodes = new Set();
-  const fullAdj = {};
+  const filteredEdges = [];
+  const childToParent = {};
 
-  for (const { parent, child } of uniqueEdges) {
+  for (const { parent, child, normalized } of uniqueEdges) {
     allNodes.add(parent);
     allNodes.add(child);
-    if (!fullAdj[parent]) fullAdj[parent] = [];
-    fullAdj[parent].push(child);
+    
+    // First-encountered parent wins. Subsequent dropped silently.
+    if (child in childToParent) {
+      continue;
+    }
+    
+    childToParent[child] = parent;
+    filteredEdges.push({ parent, child, normalized });
   }
 
   const sortedNodes = [...allNodes].sort();
 
-  // DFS 3-color cycle detection on the full directed graph
-  const WHITE = 0, GRAY = 1, BLACK = 2;
-  const color = {};
-  sortedNodes.forEach(n => (color[n] = WHITE));
-  let hasCycle = false;
-
-  function dfsDetectCycle(node) {
-    color[node] = GRAY;
-    for (const next of (fullAdj[node] || [])) {
-      if (color[next] === GRAY) { hasCycle = true; return; }
-      if (color[next] === WHITE) { dfsDetectCycle(next); if (hasCycle) return; }
-    }
-    color[node] = BLACK;
+  // 4. Find Groups (Weakly Connected Components on Filtered Edges + Isolated Nodes)
+  const adjUndirected = {};
+  sortedNodes.forEach(n => adjUndirected[n] = []);
+  
+  for (const { parent, child } of filteredEdges) {
+    adjUndirected[parent].push(child);
+    adjUndirected[child].push(parent);
   }
 
+  const wccs = [];
+  const visitedGlobal = new Set();
+  
   for (const node of sortedNodes) {
-    if (color[node] === WHITE) dfsDetectCycle(node);
-    if (hasCycle) break;
+    if (!visitedGlobal.has(node)) {
+      const comp = new Set();
+      const q = [node];
+      visitedGlobal.add(node);
+      comp.add(node);
+      
+      let qi = 0;
+      while (qi < q.length) {
+        const curr = q[qi++];
+        for (const nxt of adjUndirected[curr]) {
+          if (!visitedGlobal.has(nxt)) {
+            visitedGlobal.add(nxt);
+            comp.add(nxt);
+            q.push(nxt);
+          }
+        }
+      }
+      wccs.push([...comp].sort());
+    }
   }
 
-  // ─── Phase 4: Build Tree with First-Parent-Only Rule ───────────────
-  const childToParent = {};
-  const treeAdj = {};
-  sortedNodes.forEach(n => (treeAdj[n] = []));
-
+  // Structures for adjacency
+  const origAdjDirected = {};
+  sortedNodes.forEach(n => origAdjDirected[n] = []);
   for (const { parent, child } of uniqueEdges) {
-    if (parent === child) continue;       // self-loop — skip for tree
-    if (child in childToParent) continue; // multi-parent — first wins
-    childToParent[child] = parent;
-    treeAdj[parent].push(child);
+    origAdjDirected[parent].push(child);
   }
 
-  // ─── Phase 5: Find Roots & Break Remaining Cycles ─────────────────
-  const roots = [];
-  for (const node of sortedNodes) {
-    if (!(node in childToParent)) roots.push(node);
+  const filteredAdjDirected = {};
+  sortedNodes.forEach(n => filteredAdjDirected[n] = []);
+  for (const { parent, child } of filteredEdges) {
+    filteredAdjDirected[parent].push(child);
   }
 
-  // Pure cycle: no natural root → pick lex-smallest, break its parent edge
-  if (roots.length === 0 && allNodes.size > 0) {
-    const chosenRoot = sortedNodes[0];
-    const oldParent = childToParent[chosenRoot];
-    if (oldParent !== undefined) {
-      treeAdj[oldParent] = treeAdj[oldParent].filter(c => c !== chosenRoot);
-      delete childToParent[chosenRoot];
-    }
-    roots.push(chosenRoot);
-  }
+  // 5. Process Each Group (Hierarchy)
+  const hierarchies = [];
 
-  // BFS reachability check — break cycles in any remaining disconnected components
-  const reachable = new Set();
-  function markReachable(startNodes) {
-    const queue = [];
-    for (const n of startNodes) {
-      if (!reachable.has(n)) {
-        reachable.add(n);
-        queue.push(n);
-      }
-    }
-    let qi = 0;
-    while (qi < queue.length) {
-      const node = queue[qi++];
-      for (const child of (treeAdj[node] || [])) {
-        if (!reachable.has(child)) {
-          reachable.add(child);
-          queue.push(child);
+  for (const compNodes of wccs) {
+    const compSet = new Set(compNodes);
+
+    // a. Cycle detection using original unique edges restricted to this WCC
+    let hasCycle = false;
+    const WHITE = 0, GRAY = 1, BLACK = 2;
+    const color = {};
+    compNodes.forEach(n => color[n] = WHITE);
+
+    function dfsCycle(n) {
+      color[n] = GRAY;
+      for (const nxt of origAdjDirected[n]) {
+        if (compSet.has(nxt)) {
+          if (color[nxt] === GRAY) {
+            hasCycle = true;
+            return;
+          }
+          if (color[nxt] === WHITE) {
+            dfsCycle(nxt);
+            if (hasCycle) return;
+          }
         }
       }
+      color[n] = BLACK;
     }
-  }
 
-  markReachable(roots);
+    for (const n of compNodes) {
+      if (color[n] === WHITE) dfsCycle(n);
+      if (hasCycle) break;
+    }
 
-  for (const node of sortedNodes) {
-    if (!reachable.has(node)) {
-      const oldParent = childToParent[node];
-      if (oldParent !== undefined) {
-        treeAdj[oldParent] = treeAdj[oldParent].filter(c => c !== node);
-        delete childToParent[node];
+    // b. Determine Root
+    let inDegrees = {};
+    compNodes.forEach(n => inDegrees[n] = 0);
+    for (const { parent, child } of filteredEdges) {
+      if (compSet.has(parent) && compSet.has(child)) {
+        inDegrees[child]++;
       }
-      roots.push(node);
-      markReachable([node]);
     }
-  }
 
-  // ─── Phase 6: Select Root (deepest tree first, lex-smallest on tie) ─
+    const rootsInComp = compNodes.filter(n => inDegrees[n] === 0);
+    
+    let groupRoot;
+    if (rootsInComp.length > 0) {
+      groupRoot = rootsInComp[0]; // Exactly 1 root possible due to max in-degree 1
+    } else {
+      // Pure cycle condition (0 roots) -> fallback to lex smallest which is compNodes[0]
+      groupRoot = compNodes[0]; 
+    }
 
-  function computeDepth(root) {
-    const queue = [{ node: root, depth: 0 }];
-    const vis = new Set([root]);
-    let maxD = 0;
-    let qi = 0;
-    while (qi < queue.length) {
-      const { node, depth } = queue[qi++];
-      if (depth > maxD) maxD = depth;
-      for (const child of (treeAdj[node] || [])) {
-        if (!vis.has(child)) {
-          vis.add(child);
-          queue.push({ node: child, depth: depth + 1 });
+    const hierarchy = { root: groupRoot };
+
+    // c. Build Hierarchy output
+    if (hasCycle) {
+      hierarchy.tree = {};
+      hierarchy.has_cycle = true;
+      // Note: depth omitted completely
+    } else {
+      // Build nested tree AND compute depth (number of nodes!)
+      let maxNodeDepth = 0;
+
+      function buildNested(currNode, currDepth) {
+        if (currDepth > maxNodeDepth) maxNodeDepth = currDepth;
+        const children = filteredAdjDirected[currNode].filter(c => compSet.has(c)).sort();
+        const st = {};
+        for (const child of children) {
+          st[child] = buildNested(child, currDepth + 1);
         }
+        return st;
+      }
+
+      const t = {};
+      t[groupRoot] = buildNested(groupRoot, 1);
+      
+      hierarchy.tree = t;
+      hierarchy.depth = maxNodeDepth;
+    }
+
+    hierarchies.push(hierarchy);
+  }
+
+  // Deterministic sorting of hierarchies by root
+  hierarchies.sort((a, b) => a.root.localeCompare(b.root));
+  result.hierarchies = hierarchies;
+
+  // 6. Summary Calculation
+  let totalTrees = 0;
+  let totalCycles = 0;
+  let largestTreeRoot = null;
+  let maxTreeDepth = -1;
+
+  for (const h of hierarchies) {
+    if (h.has_cycle) {
+      totalCycles++;
+    } else {
+      totalTrees++;
+      if (h.depth > maxTreeDepth || (h.depth === maxTreeDepth && h.root < largestTreeRoot)) {
+        maxTreeDepth = h.depth;
+        largestTreeRoot = h.root;
       }
     }
-    return maxD;
   }
 
-  let selectedRoot = roots[0];
-  let selectedDepth = computeDepth(roots[0]);
-
-  for (let i = 1; i < roots.length; i++) {
-    const d = computeDepth(roots[i]);
-    if (d > selectedDepth || (d === selectedDepth && roots[i] < selectedRoot)) {
-      selectedRoot = roots[i];
-      selectedDepth = d;
-    }
-  }
-
-  // ─── Phase 7: Build Nested Tree from Selected Root ─────────────────
-
-  function buildNested(node, visited) {
-    visited.add(node);
-    const children = (treeAdj[node] || []).slice().sort();
-    const subtree = {};
-    for (const child of children) {
-      if (!visited.has(child)) {
-        subtree[child] = buildNested(child, visited);
-      }
-    }
-    return subtree;
-  }
-
-  const nestedTree = {};
-  nestedTree[selectedRoot] = buildNested(selectedRoot, new Set());
-
-  // ─── Phase 8: Assemble Response ────────────────────────────────────
-
-  result.root = selectedRoot;
-  result.tree = nestedTree;
-
-  // depth: ONLY for non-cyclic graphs
-  if (!hasCycle) {
-    result.depth = selectedDepth;
-  }
-
-  // has_cycle: ONLY when true
-  if (hasCycle) {
-    result.has_cycle = true;
-  }
-
-  result.duplicate_edges = duplicateEdges;
-  result.invalid_entries = invalidEntries;
+  result.summary.total_trees = totalTrees;
+  result.summary.total_cycles = totalCycles;
+  result.summary.largest_tree_root = largestTreeRoot;
 
   return result;
 }
