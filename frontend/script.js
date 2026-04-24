@@ -117,7 +117,8 @@
     showLoading();
 
     try {
-      const res = await fetch('/api/process', {
+      // Relative path works universally in dev and prod
+      const res = await fetch('/bfhl', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data })
